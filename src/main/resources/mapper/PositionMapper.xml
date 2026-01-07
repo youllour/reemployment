@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.employment.mapper.PositionMapper">
+
+    <resultMap id="PositionResultMap" type="com.employment.emptity.Position">
+        <id property="positionId" column="position_id"/>
+        <result property="positionType" column="position_type"/>
+        <result property="positionName" column="position_name"/>
+        <result property="requiredNum" column="required_num"/>
+        <result property="hiredNum" column="hired_num"/>
+        <result property="positionRequirement" column="position_requirement"/>
+        <result property="unitId" column="unit_id"/>
+        <result property="status" column="status"/>
+        <association property="unit" javaType="com.employment.emptity.Unit">
+            <id property="unitId" column="unit_id"/>
+            <result property="unitName" column="unit_name"/>
+            <result property="unitAddress" column="unit_address"/>
+        </association>
+    </resultMap>
+
+    <select id="findByConditions" resultMap="PositionResultMap">
+        SELECT p.*, u.unit_name, u.unit_address FROM job_position p
+        LEFT JOIN unit u ON p.unit_id = u.unit_id
+        <where>
+            <if test="positionName != null and positionName != ''">
+                AND p.position_name LIKE CONCAT('%', #{positionName}, '%')
+            </if>
+            <if test="positionType != null and positionType != ''">
+                AND p.position_type = #{positionType}
+            </if>
+            <if test="status != null and status != ''">
+                AND p.status = #{status}
+            </if>
+        </where>
+    </select>
+
+</mapper>

@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>单位工作人员中心</title>
+    <link href="https://cdn.bootcdn.net/ajax/libs/bootstrap/5.3.0/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { background: #f5f7fa; }
+        .navbar { background: linear-gradient(135deg, #66ccff 0%, #007acc 100%); }
+        .card { border-radius: 10px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        .list-group-item {
+            cursor: pointer;
+        }
+        .list-group-item:hover {
+            background: #f0f0f0;
+        }
+        .list-group-item.active {
+            background: #667eea;
+            border-color: #667eea;
+        }
+    </style>
+</head>
+<body>
+    <nav class="navbar navbar-dark">
+        <div class="container-fluid">
+            <span class="navbar-brand mb-0 h1">单位工作人员中心</span>
+            <div class="d-flex align-items-center">
+                <span class="text-white me-3">欢迎, <span id="userName"></span></span>
+                <button class="btn btn-light btn-sm" onclick="logout()">退出登录</button>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container mt-4">
+        <div class="row">
+            <div class="col-md-3">
+                <div class="card">
+                    <div class="card-body">
+                        <h5 class="card-title mb-3">功能菜单</h5>
+                        <div class="list-group">
+                            <a href="javascript:void(0)" class="list-group-item list-group-item-action" onclick="showMyPositions()">我的职位</a>
+                            <a href="javascript:void(0)" class="list-group-item list-group-item-action" onclick="showPublishPosition()">发布职位</a>
+                            <a href="javascript:void(0)" class="list-group-item list-group-item-action" onclick="showMyBills()">单位账单</a>
+                            <a href="javascript:void(0)" class="list-group-item list-group-item-action" onclick="showApplications()">应聘信息</a>
+                            <a href="javascript:void(0)" class="list-group-item list-group-item-action" onclick="showPublishRecords()">发布记录</a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="col-md-9">
+                <div id="contentArea"></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.bootcdn.net/ajax/libs/bootstrap/5.3.0/js/bootstrap.bundle.min.js"></script>
+    <script>
+        let currentUser = null;
+        let unitId = null;
+
+        async function init() {
+            try {
+                const response = await fetch('/api/auth/current');
+                const result = await response.json();
+                if (result.code === 200) {
+                    currentUser = result.data.user;
+                    unitId = currentUser.unitId;
+                    document.getElementById('userName').textContent = currentUser.username;
+                    showMyPositions();
+                } else {
+                    window.location.href = '/login';
+                }
+            } catch (error) {
+                window.location.href = '/login';
+            }
+        }
+
+        async function logout() {
+            await fetch('/api/auth/logout', { method: 'POST' });
+            window.location.href = '/login';
+        }
+
+        async function showMyPositions() {
+            loadMyPositions();
+        }
+        
+        async function loadMyPositions(searchParams = null) {
+            try {
+                let apiUrl = '/api/position/list';
+                
+                // 添加查询参数
+                if (searchParams) {
+                    const url = new URL(apiUrl, window.location.origin);
+                    Object.keys(searchParams).forEach(key => {
+                        if (searchParams[key]) {
+                            url.searchParams.append(key, searchParams[key]);
+                        }
+                    });
+                    apiUrl = url.toString();
+                }
+                
+                const response = await fetch(apiUrl);
+                const result = await response.json();
+                
+                if (result.code === 200) {
+                    // 只显示当前单位的职位
+                    const allPositions = result.data;
+                    const positions = allPositions.filter(p => p.unit && p.unit.unitId === unitId);
+                    
+                    const searchFormHtml = `
+                        <div class="row mb-3">
+                            <div class="col-md-4">
+                                <input type="text" class="form-control" id="searchMyPositionName" placeholder="职位名称">
+                            </div>
+                            <div class="col-md-2">
+                                <select class="form-control" id="searchMyPositionType">
+                                    <option value="">职位类型</option>
+                                    <option value="全职">全职</option>
+                                    <option value="兼职">兼职</option>
+                                    <option value="实习">实习</option>
+                                </select>
+                            </div>
+                            <div class="col-md-2">
+                                <select class="form-control" id="searchMyStatus">
+                                    <option value="">状态</option>
+                                    <option value="招聘中">招聘中</option>
+                                    <option value="已暂停">已暂停</option>
+                                    <option value="已结束">已结束</option>
+                                </select>
+                            </div>
+                            <div class="col-md-2">
+                                <button class="btn btn-primary" onclick="searchMyPositions()">查询</button>
+                                <button class="btn btn-secondary ms-1" onclick="resetMyPositionSearch()">重置</button>
+                            </div>
+                        </div>
+                    `;
+                    
+                    const html = `
+                        <div class="card">
+                            <div class="card-header"><h5>我的职位列表</h5></div>
+                            <div class="card-body">
+                                ${searchFormHtml}
+                                <table class="table">
+                                    <thead>
+                                        <tr>
+                                            <th>职位名称</th>
+                                            <th>类型</th>
+                                            <th>需求人数</th>
+                                            <th>已录用</th>
+                                            <th>状态</th>
+                                            <th>操作</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        ${positions.map(p => `
+                                            <tr>
+                                                <td>${p.positionName}</td>
+                                                <td>${p.positionType}</td>
+                                                <td>${p.requiredNum}</td>
+                                                <td>${p.hiredNum}</td>
+                                                <td><span class="badge ${p.status==='招聘中'?'bg-success':'bg-secondary'}">${p.status}</span></td>
+                                                <td>
+                                                    <button class="btn btn-sm btn-info" onclick="viewPosition(${p.positionId})">查看</button>
+                                                    <button class="btn btn-sm btn-warning" onclick="editPosition(${p.positionId})">编辑</button>
+                                                    <button class="btn btn-sm btn-danger" onclick="deletePosition(${p.positionId})">删除</button>
+                                                </td>
+                                            </tr>
+                                        `).join('')}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    `;
+                    document.getElementById('contentArea').innerHTML = html;
+                }
+            } catch (error) {
+                alert('加载职位失败');
+            }
+        }
+        
+        // 查询我的职位
+        async function searchMyPositions() {
+            const searchParams = {
+                positionName: document.getElementById('searchMyPositionName').value,
+                positionType: document.getElementById('searchMyPositionType').value,
+                status: document.getElementById('searchMyStatus').value
+            };
+            
+            // 清理空值参数
+            Object.keys(searchParams).forEach(key => {
+                if (!searchParams[key]) {
+                    delete searchParams[key];
+                }
+            });
+            
+            await loadMyPositions(searchParams);
+        }
+        
+        // 重置查询
+        function resetMyPositionSearch() {
+            document.getElementById('searchMyPositionName').value = '';
+            document.getElementById('searchMyPositionType').value = '';
+            document.getElementById('searchMyStatus').value = '';
+            loadMyPositions();
+        }
+
+        function showPublishPosition() {
+            const html = `
+                <div class="card">
+                    <div class="card-header"><h5>发布职位</h5></div>
+                    <div class="card-body">
+                        <form id="positionForm">
+                            <div class="mb-3">
+                                <label class="form-label">职位名称</label>
+                                <input type="text" class="form-control" id="positionName" required>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">职位类型</label>
+                                <select class="form-control" id="positionType">
+                                    <option value="全职">全职</option>
+                                    <option value="兼职">兼职</option>
+                                    <option value="实习">实习</option>
+                                </select>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">需求人数</label>
+                                <input type="number" class="form-control" id="requiredNum" value="1" required>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">职位要求</label>
+                                <textarea class="form-control" id="positionRequirement" rows="4"></textarea>
+                            </div>
+                            <button type="submit" class="btn btn-primary">发布职位</button>
+                        </form>
+                    </div>
+                </div>
+            `;
+            document.getElementById('contentArea').innerHTML = html;
+            
+            document.getElementById('positionForm').onsubmit = async (e) => {
+                e.preventDefault();
+                await publishPosition();
+            };
+        }
+
+        async function publishPosition() {
+            const data = {
+                positionName: document.getElementById('positionName').value,
+                positionType: document.getElementById('positionType').value,
+                requiredNum: document.getElementById('requiredNum').value,
+                hiredNum: 0,
+                positionRequirement: document.getElementById('positionRequirement').value,
+                unitId: unitId,
+                status: '招聘中'
+            };
+
+            try {
+                const response = await fetch('/api/position/save', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data)
+                });
+                const result = await response.json();
+                if (result.code === 200) {
+                    alert('发布成功');
+                    showMyPositions();
+                } else {
+                    alert(result.message);
+                }
+            } catch (error) {
+                alert('发布失败');
+            }
+        }
+
+        async function viewPosition(positionId) {
+            try {
+                const response = await fetch(`/api/position/${positionId}`);
+                const result = await response.json();
+                if (result.code === 200) {
+                    const p = result.data;
+                    alert(`职位详情:
+名称: ${p.positionName}
+类型: ${p.positionType}
+需求: ${p.requiredNum}人
+要求: ${p.positionRequirement||'无'}`);
+                }
+            } catch (error) {
+                alert('查看失败');
+            }
+        }
+
+        async function editPosition(positionId) {
+            try {
+                const response = await fetch(`/api/position/${positionId}`);
+                const result = await response.json();
+                if (result.code === 200) {
+                    const p = result.data;
+                    const html = `
+                        <div class="card">
+                            <div class="card-header"><h5>编辑职位</h5></div>
+                            <div class="card-body">
+                                <form id="editPositionForm">
+                                    <input type="hidden" id="editPositionId" value="${p.positionId}">
+                                    <div class="mb-3">
+                                        <label class="form-label">职位名称</label>
+                                        <input type="text" class="form-control" id="editPositionName" value="${p.positionName}" required>
+                                    </div>
+                                    <div class="mb-3">
+                                        <label class="form-label">职位类型</label>
+                                        <select class="form-control" id="editPositionType">
+                                            <option value="全职" ${p.positionType==='全职'?'selected':''}>全职</option>
+                                            <option value="兼职" ${p.positionType==='兼职'?'selected':''}>兼职</option>
+                                            <option value="实习" ${p.positionType==='实习'?'selected':''}>实习</option>
+                                        </select>
+                                    </div>
+                                    <div class="mb-3">
+                                        <label class="form-label">需求人数</label>
+                                        <input type="number" class="form-control" id="editRequiredNum" value="${p.requiredNum}" required>
+                                    </div>
+                                    <div class="mb-3">
+                                        <label class="form-label">已录用人数</label>
+                                        <input type="number" class="form-control" id="editHiredNum" value="${p.hiredNum}" required>
+                                    </div>
+                                    <div class="mb-3">
+                                        <label class="form-label">状态</label>
+                                        <select class="form-control" id="editStatus">
+                                            <option value="招聘中" ${p.status==='招聘中'?'selected':''}>招聘中</option>
+                                            <option value="已暂停" ${p.status==='已暂停'?'selected':''}>已暂停</option>
+                                            <option value="已结束" ${p.status==='已结束'?'selected':''}>已结束</option>
+                                        </select>
+                                    </div>
+                                    <div class="mb-3">
+                                        <label class="form-label">职位要求</label>
+                                        <textarea class="form-control" id="editPositionRequirement" rows="4">${p.positionRequirement||''}</textarea>
+                                    </div>
+                                    <button type="submit" class="btn btn-primary">保存修改</button>
+                                    <button type="button" class="btn btn-secondary" onclick="showMyPositions()">取消</button>
+                                </form>
+                            </div>
+                        </div>
+                    `;
+                    document.getElementById('contentArea').innerHTML = html;
+                    
+                    document.getElementById('editPositionForm').onsubmit = async (e) => {
+                        e.preventDefault();
+                        await updatePosition();
+                    };
+                }
+            } catch (error) {
+                alert('加载职位信息失败');
+            }
+        }
+
+        async function updatePosition() {
+            const data = {
+                positionId: document.getElementById('editPositionId').value,
+                positionName: document.getElementById('editPositionName').value,
+                positionType: document.getElementById('editPositionType').value,
+                requiredNum: parseInt(document.getElementById('editRequiredNum').value),
+                hiredNum: parseInt(document.getElementById('editHiredNum').value),
+                positionRequirement: document.getElementById('editPositionRequirement').value,
+                status: document.getElementById('editStatus').value,
+                unit: { unitId: unitId }
+            };
+
+            try {
+                const response = await fetch('/api/position/save', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data)
+                });
+                const result = await response.json();
+                if (result.code === 200) {
+                    alert('修改成功');
+                    showMyPositions();
+                } else {
+                    alert(result.message);
+                }
+            } catch (error) {
+                alert('修改失败');
+            }
+        }
+
+        async function deletePosition(positionId) {
+            if (confirm('确认删除该职位吗?')) {
+                try {
+                    const response = await fetch(`/api/position/${positionId}`, { method: 'DELETE' });
+                    const result = await response.json();
+                    if (result.code === 200) {
+                        alert('删除成功');
+                        showMyPositions();
+                    } else {
+                        alert(result.message);
+                    }
+                } catch (error) {
+                    alert('删除失败');
+                }
+            }
+        }
+
+        async function showMyBills() {
+            try {
+                const response = await fetch('/api/bill/my');
+                const result = await response.json();
+                
+                if (result.code === 200) {
+                    const bills = result.data;
+                    const html = `
+                        <div class="card">
+                            <div class="card-header"><h5>单位账单</h5></div>
+                            <div class="card-body">
+                                <table class="table">
+                                    <thead>
+                                        <tr><th>账单类型</th><th>金额</th><th>状态</th><th>生成日期</th><th>支付日期</th><th>操作</th></tr>
+                                    </thead>
+                                    <tbody>
+                                        ${bills.map(b => `
+                                            <tr>
+                                                <td>${b.billType}</td>
+                                                <td>¥${b.amount}</td>
+                                                <td><span class="badge ${b.paymentStatus==='已支付'?'bg-success':'bg-warning'}">${b.paymentStatus}</span></td>
+                                                <td>${b.generateDate||''}</td>
+                                                <td>${b.paymentDate||'-'}</td>
+                                                <td>
+                                                    ${b.paymentStatus==='未缴费' ? `<button class="btn btn-sm btn-primary" onclick="payBill(${b.billId})">缴费</button>` : ''}
+                                                </td>
+                                            </tr>
+                                        `).join('')}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    `;
+                    document.getElementById('contentArea').innerHTML = html;
+                }
+            } catch (error) {
+                alert('加载账单失败');
+            }
+        }
+
+        async function showApplications() {
+            loadApplications();
+        }
+        
+        async function loadApplications(searchParams = null) {
+            try {
+                let apiUrl = '/api/hire/list';
+                
+                // 添加查询参数
+                if (searchParams) {
+                    const url = new URL(apiUrl, window.location.origin);
+                    Object.keys(searchParams).forEach(key => {
+                        if (searchParams[key]) {
+                            url.searchParams.append(key, searchParams[key]);
+                        }
+                    });
+                    apiUrl = url.toString();
+                }
+                
+                const response = await fetch(apiUrl);
+                const result = await response.json();
+                
+                if (result.code === 200) {
+                    // 获取本单位的职位
+                    const posResponse = await fetch('/api/position/list');
+                    const posResult = await posResponse.json();
+                    const myPositions = posResult.data.filter(p => p.unitId === unitId);
+                    const myPositionIds = myPositions.map(p => p.positionId);
+                    
+                    // 筛选本单位的录用记录
+                    const hires = result.data.filter(h => myPositionIds.includes(h.positionId));
+                    
+                    const searchFormHtml = `
+                        <div class="row mb-3">
+                            <div class="col-md-3">
+                                <input type="number" class="form-control" id="searchJobSeekerId" placeholder="求职者ID">
+                            </div>
+                            <div class="col-md-3">
+                                <input type="number" class="form-control" id="searchPositionId" placeholder="职位ID">
+                            </div>
+                            <div class="col-md-3">
+                                <input type="date" class="form-control" id="searchHireDate" placeholder="录用日期">
+                            </div>
+                            <div class="col-md-2">
+                                <button class="btn btn-primary" onclick="searchApplications()">查询</button>
+                                <button class="btn btn-secondary ms-1" onclick="resetApplicationSearch()">重置</button>
+                            </div>
+                        </div>
+                    `;
+                    
+                    const html = `
+                        <div class="card">
+                            <div class="card-header"><h5>应聘/录用信息</h5></div>
+                            <div class="card-body">
+                                ${searchFormHtml}
+                                <table class="table">
+                                    <thead>
+                                        <tr><th>求职者昵称</th><th>职位名称</th><th>录用日期</th><th>操作</th></tr>
+                                    </thead>
+                                    <tbody>
+                                        ${hires.map(h => `
+                                            <tr>
+                                                <td>${h.jobSeekerName||h.jobSeekerId}</td>
+                                                <td>${h.positionName||h.positionId}</td>
+                                                <td>${h.hireDate||''}</td>
+                                                <td>
+                                                    <button class="btn btn-sm btn-info me-1" onclick="viewApplicantResume(${h.jobSeekerId})">查看简历</button>
+                                                    <button class="btn btn-sm btn-danger" onclick="deleteHireRecord(${h.hireId})">删除</button>
+                                                </td>
+                                            </tr>
+                                        `).join('')}
+                                        ${hires.length === 0 ? '<tr><td colspan="4" class="text-center">暂无应聘信息</td></tr>' : ''}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    `;
+                    document.getElementById('contentArea').innerHTML = html;
+                }
+            } catch (error) {
+                alert('加载应聘信息失败');
+            }
+        }
+        
+        // 查询应聘信息
+        async function searchApplications() {
+            const searchParams = {
+                jobSeekerId: document.getElementById('searchJobSeekerId').value,
+                positionId: document.getElementById('searchPositionId').value,
+                hireDate: document.getElementById('searchHireDate').value
+            };
+            
+            // 清理空值参数
+            Object.keys(searchParams).forEach(key => {
+                if (!searchParams[key]) {
+                    delete searchParams[key];
+                }
+            });
+            
+            await loadApplications(searchParams);
+        }
+        
+        // 重置查询
+        function resetApplicationSearch() {
+            document.getElementById('searchJobSeekerId').value = '';
+            document.getElementById('searchPositionId').value = '';
+            document.getElementById('searchHireDate').value = '';
+            loadApplications();
+        }
+        
+        // 查看应聘者简历
+        async function viewApplicantResume(jobSeekerId) {
+            try {
+                const response = await fetch(`/api/resume/jobseeker/${jobSeekerId}`);
+                const result = await response.json();
+                
+                if (result.code === 200) {
+                    const resume = result.data;
+                    if (resume) {
+                        // 创建简历信息HTML
+                        const resumeInfo = `
+                            <div class="container-fluid">
+                                <div class="row">
+                                    <div class="col-md-12">
+                                        <p><strong>姓名:</strong> ${resume.jobSeekerName || '-'}</p>
+                                        <p><strong>真实姓名:</strong> ${resume.realName || '-'}</p>
+                                        <p><strong>电话号码:</strong> ${resume.phoneNumber || '-'}</p>
+                                        <p><strong>学历:</strong> ${resume.educationLevel || '-'}</p>
+                                        <p><strong>毕业院校:</strong> ${resume.schoolName || '-'}</p>
+                                        <p><strong>专业:</strong> ${resume.major || '-'}</p>
+                                        <p><strong>毕业年份:</strong> ${resume.graduationYear || '-'}</p>
+                                        <p><strong>工作经历:</strong> ${resume.workExperience || '-'}</p>
+                                        <p><strong>技能特长:</strong> ${resume.skills || '-'}</p>
+                                        <p><strong>自我评价:</strong> ${resume.selfEvaluation || '-'}</p>
+                                    </div>
+                                </div>
+                            </div>
+                        `;
+
+                        // 创建模态框HTML
+                        const modalHtml = `
+                            <div class="modal fade" id="resumeModal" tabindex="-1">
+                                <div class="modal-dialog modal-lg">
+                                    <div class="modal-content">
+                                        <div class="modal-header">
+                                            <h5 class="modal-title">求职者简历</h5>
+                                            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                                        </div>
+                                        <div class="modal-body">
+                                            ${resumeInfo}
+                                        </div>
+                                        <div class="modal-footer">
+                                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">关闭</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        `;
+                        
+                        // 移除已存在的模态框（如果存在）
+                        const existingModal = document.getElementById('resumeModal');
+                        if (existingModal) {
+                            existingModal.remove();
+                        }
+                        
+                        // 添加模态框到页面
+                        document.body.insertAdjacentHTML('beforeend', modalHtml);
+                        
+                        // 显示模态框
+                        const modalElement = document.getElementById('resumeModal');
+                        const modal = new bootstrap.Modal(modalElement);
+                        modal.show();
+                        
+                        // 模态框隐藏时移除DOM元素
+                        modalElement.addEventListener('hidden.bs.modal', function () {
+                            this.remove();
+                        });
+                    }
+                    else {
+                        alert('该求职者暂无简历信息');
+                    }
+                } else {
+                    alert('获取简历失败: ' + result.message);
+                }
+            } catch (error) {
+                alert('获取简历失败');
+            }
+        }
+        
+        // 删除录用记录
+        async function deleteHireRecord(hireId) {
+            if (confirm('确认删除该录用记录吗？删除后职位表中的已录用人数将会更新。')) {
+                try {
+                    const response = await fetch(`/api/hire/${hireId}`, { method: 'DELETE' });
+                    const result = await response.json();
+                    
+                    if (result.code === 200) {
+                        alert('删除成功');
+                        loadApplications();
+                    } else {
+                        alert(result.message || '删除失败');
+                    }
+                } catch (error) {
+                    alert('删除失败');
+                }
+            }
+        }
+
+        async function showPublishRecords() {
+            try {
+                const response = await fetch('/api/publish/list');
+                const result = await response.json();
+                
+                if (result.code === 200) {
+                    const publishRecords = result.data;
+                    
+                    // 只显示当前用户自己的发布记录
+                    const currentUserId = currentUser.userId;
+                    const filteredRecords = publishRecords.filter(p => {
+                        return p.userId === currentUserId;
+                    });
+                    
+                    const html = `
+                        <div class="card">
+                            <div class="card-header"><h5>发布记录</h5></div>
+                            <div class="card-body">
+                                <table class="table">
+                                    <thead>
+                                        <tr>
+                                            <th>员工ID</th>
+                                            <th>员工用户名</th>
+                                            <th>职位ID</th>
+                                            <th>职位名称</th>
+                                            <th>发布时间</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        ${filteredRecords.map(p => `
+                                            <tr>
+                                                <td>${p.userId}</td>
+                                                <td>${p.userName||'-'}</td>
+                                                <td>${p.positionId}</td>
+                                                <td>${p.positionName||'-'}</td>
+                                                <td>${p.publishTime||''}</td>
+                                            </tr>
+                                        `).join('')}
+                                        ${filteredRecords.length === 0 ? '<tr><td colspan="5" class="text-center">暂无发布记录</td></tr>' : ''}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    `;
+                    document.getElementById('contentArea').innerHTML = html;
+                } else {
+                    alert('加载发布记录失败: ' + result.message);
+                }
+            } catch (error) {
+                alert('加载发布记录失败');
+            }
+        }
+        async function payBill(billId) {
+            if (confirm('确认缴费吗?')) {
+                try {
+                    const response = await fetch(`/api/bill/pay/${billId}`, { method: 'POST' });
+                    const result = await response.json();
+                    if (result.code === 200) {
+                        alert('缴费完成!');
+                        showMyBills();
+                    } else {
+                        alert(result.message);
+                    }
+                } catch (error) {
+                    alert('缴费失败');
+                }
+            }
+        }
+
+        init();
+    </script>
+</body>
+</html>

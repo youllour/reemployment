@@ -1,0 +1,1251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>管理员后台</title>
+    <link href="https://cdn.bootcdn.net/ajax/libs/bootstrap/5.3.0/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body {
+            background: #f5f7fa;
+        }
+        .navbar {
+            background: linear-gradient(135deg, #66ccff 0%, #007acc 100%);
+        }
+        .card {
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+        }
+        .list-group-item {
+            cursor: pointer;
+        }
+        .list-group-item:hover {
+            background: #f0f0f0;
+        }
+        .list-group-item.active {
+            background: #667eea;
+            border-color: #667eea;
+        }
+    </style>
+</head>
+<body>
+    <nav class="navbar navbar-dark">
+        <div class="container-fluid">
+            <span class="navbar-brand mb-0 h1">管理员后台</span>
+            <div class="d-flex align-items-center">
+                <span class="text-white me-3">欢迎, <span id="userName"></span></span>
+                <button class="btn btn-light btn-sm" onclick="logout()">退出登录</button>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container mt-4">
+        <div class="row">
+            <div class="col-md-3">
+                <div class="card">
+                    <div class="card-body">
+                        <h5 class="card-title mb-3">管理功能</h5>
+                        <div class="list-group">
+                            <a href="javascript:void(0)" class="list-group-item list-group-item-action" onclick="loadPage('jobseeker')">求职者管理</a>
+                            <a href="javascript:void(0)" class="list-group-item list-group-item-action" onclick="loadPage('unit')">用人单位管理</a>
+                            <a href="javascript:void(0)" class="list-group-item list-group-item-action" onclick="loadPage('position')">职位管理</a>
+                            <a href="javascript:void(0)" class="list-group-item list-group-item-action" onclick="loadPage('resume')">简历管理</a>
+                            <a href="javascript:void(0)" class="list-group-item list-group-item-action" onclick="loadPage('hire')">录用记录</a>
+                            <a href="javascript:void(0)" class="list-group-item list-group-item-action" onclick="loadPage('bill')">账单管理</a>
+                            <a href="javascript:void(0)" class="list-group-item list-group-item-action" onclick="loadPage('publish')">发布记录</a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="col-md-9">
+                <div id="contentArea"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 通用编辑模态框 -->
+    <div class="modal fade" id="editModal" tabindex="-1">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="modalTitle">编辑</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <form id="editForm">
+                        <div id="formFields"></div>
+                    </form>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                    <button type="button" class="btn btn-primary" onclick="saveEditData()">保存</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.bootcdn.net/ajax/libs/bootstrap/5.3.0/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.bootcdn.net/ajax/libs/jquery/3.6.0/jquery.min.js"></script>
+    <script>
+        let editModal;
+        let currentType = '';
+        let currentData = [];
+
+        $(document).ready(function() {
+            editModal = new bootstrap.Modal(document.getElementById('editModal'));
+            init();
+        });
+        
+        let currentUser = null;
+        
+        async function init() {
+            try {
+                const response = await fetch('/api/auth/current');
+                const result = await response.json();
+                if (result.code === 200) {
+                    currentUser = result.data.user;
+                    document.getElementById('userName').textContent = result.data.username;
+                } else {
+                    window.location.href = '/login';
+                }
+            } catch (error) {
+                window.location.href = '/login';
+            }
+        }
+        
+        async function logout() {
+            try {
+                await fetch('/api/auth/logout', { method: 'POST' });
+                window.location.href = '/login';
+            } catch (error) {
+                console.error('退出失败:', error);
+            }
+        }
+
+        async function loadPage(type, searchParams = null) {
+            currentType = type;
+            const contentArea = document.getElementById('contentArea');
+            let apiUrl = '';
+            let title = '';
+            
+            // 添加查询参数
+            if (searchParams) {
+                // 如果是账单且有搜索条件，使用带条件的API
+                if (type === 'bill' && Object.keys(searchParams).length > 0) {
+                    apiUrl = '/api/bill/list-with-conditions';
+                } else {
+                    switch(type) {
+                        case 'jobseeker':
+                            apiUrl = '/api/jobseeker/list';
+                            title = '求职者列表';
+                            break;
+                        case 'unit':
+                            apiUrl = '/api/unit/list';
+                            title = '用人单位列表';
+                            break;
+                        case 'position':
+                            apiUrl = '/api/position/list';
+                            title = '职位列表';
+                            break;
+                        case 'resume':
+                            apiUrl = '/api/resume/list';
+                            title = '简历列表';
+                            break;
+                        case 'hire':
+                            apiUrl = '/api/hire/list';
+                            title = '录用记录';
+                            break;
+                        case 'bill':
+                            apiUrl = '/api/bill/list-with-details';
+                            title = '账单列表';
+                            break;
+                        case 'publish':
+                            apiUrl = '/api/publish/list';
+                            title = '发布记录';
+                            break;
+                    }
+                }
+            } else {
+                switch(type) {
+                    case 'jobseeker':
+                        apiUrl = '/api/jobseeker/list';
+                        title = '求职者列表';
+                        break;
+                    case 'unit':
+                        apiUrl = '/api/unit/list';
+                        title = '用人单位列表';
+                        break;
+                    case 'position':
+                        apiUrl = '/api/position/list';
+                        title = '职位列表';
+                        break;
+                    case 'resume':
+                        apiUrl = '/api/resume/list';
+                        title = '简历列表';
+                        break;
+                    case 'hire':
+                        apiUrl = '/api/hire/list';
+                        title = '录用记录';
+                        break;
+                    case 'bill':
+                        apiUrl = '/api/bill/list-with-details';
+                        title = '账单列表';
+                        break;
+                    case 'publish':
+                        apiUrl = '/api/publish/list';
+                        title = '发布记录';
+                        break;
+                }
+            }
+
+            // 添加查询参数
+            if (searchParams) {
+                const url = new URL(apiUrl, window.location.origin);
+                Object.keys(searchParams).forEach(key => {
+                    if (searchParams[key]) {
+                        url.searchParams.append(key, searchParams[key]);
+                    }
+                });
+                apiUrl = url.toString();
+            }
+
+            try {
+                const response = await fetch(apiUrl);
+                const result = await response.json();
+                
+                if (result.code === 200) {
+                    currentData = result.data;
+                    displayTable(title, result.data, type);
+                }
+            } catch (error) {
+                console.error('加载数据失败:', error);
+            }
+        }
+
+        function displayTable(title, data, type) {
+            const contentArea = document.getElementById('contentArea');
+            let searchFormHtml = '';
+            
+            // 根据不同类型生成查询表单
+            switch(type) {
+                case 'jobseeker':
+                    searchFormHtml = `
+                        <div class="row mb-3">
+                            <div class="col-md-3">
+                                <input type="text" class="form-control" id="searchUserName" placeholder="用户名">
+                            </div>
+                            <div class="col-md-2">
+                                <select class="form-control" id="searchGender">
+                                    <option value="">性别</option>
+                                    <option value="男">男</option>
+                                    <option value="女">女</option>
+                                </select>
+                            </div>
+                            <div class="col-md-2">
+                                <input type="number" class="form-control" id="searchAge" placeholder="年龄">
+                            </div>
+                            <div class="col-md-2">
+                                <select class="form-control" id="searchJobStatus">
+                                    <option value="">就业状态</option>
+                                    <option value="求职中">求职中</option>
+                                    <option value="待业">待业</option>
+                                    <option value="在职">在职</option>
+                                </select>
+                            </div>
+                            <div class="col-md-2">
+                                <button class="btn btn-primary" onclick="searchData('${type}')">查询</button>
+                                <button class="btn btn-secondary ms-1" onclick="resetSearch('${type}')">重置</button>
+                            </div>
+                        </div>
+                    `;
+                    break;
+                case 'unit':
+                    searchFormHtml = `
+                        <div class="row mb-3">
+                            <div class="col-md-4">
+                                <input type="text" class="form-control" id="searchUnitName" placeholder="单位名称">
+                            </div>
+                            <div class="col-md-4">
+                                <input type="text" class="form-control" id="searchUnitAddress" placeholder="单位地址">
+                            </div>
+                            <div class="col-md-2">
+                                <button class="btn btn-primary" onclick="searchData('${type}')">查询</button>
+                                <button class="btn btn-secondary ms-1" onclick="resetSearch('${type}')">重置</button>
+                            </div>
+                        </div>
+                    `;
+                    break;
+                case 'position':
+                    searchFormHtml = `
+                        <div class="row mb-3">
+                            <div class="col-md-3">
+                                <input type="text" class="form-control" id="searchPositionName" placeholder="职位名称">
+                            </div>
+                            <div class="col-md-2">
+                                <select class="form-control" id="searchPositionType">
+                                    <option value="">职位类型</option>
+                                    <option value="全职">全职</option>
+                                    <option value="兼职">兼职</option>
+                                    <option value="实习">实习</option>
+                                </select>
+                            </div>
+                            <div class="col-md-2">
+                                <select class="form-control" id="searchStatus">
+                                    <option value="">状态</option>
+                                    <option value="招聘中">招聘中</option>
+                                    <option value="已关闭">已关闭</option>
+                                </select>
+                            </div>
+                            <div class="col-md-2">
+                                <button class="btn btn-primary" onclick="searchData('${type}')">查询</button>
+                                <button class="btn btn-secondary ms-1" onclick="resetSearch('${type}')">重置</button>
+                            </div>
+                        </div>
+                    `;
+                    break;
+                case 'resume':
+                    searchFormHtml = `
+                        <div class="row mb-3">
+                            <div class="col-md-2">
+                                <input type="text" class="form-control" id="searchJobSeekerName" placeholder="求职者姓名">
+                            </div>
+                            <div class="col-md-2">
+                                <input type="text" class="form-control" id="searchRealName" placeholder="真实姓名">
+                            </div>
+                            <div class="col-md-2">
+                                <input type="text" class="form-control" id="searchPhoneNumber" placeholder="电话号码">
+                            </div>
+                            <div class="col-md-2">
+                                <select class="form-control" id="searchEducationLevel">
+                                    <option value="">学历</option>
+                                    <option value="大专">大专</option>
+                                    <option value="本科">本科</option>
+                                    <option value="硕士">硕士</option>
+                                    <option value="博士">博士</option>
+                                </select>
+                            </div>
+                            <div class="col-md-2">
+                                <input type="text" class="form-control" id="searchSchoolName" placeholder="学校名称">
+                            </div>
+                            <div class="col-md-2">
+                                <button class="btn btn-primary" onclick="searchData('${type}')">查询</button>
+                                <button class="btn btn-secondary ms-1" onclick="resetSearch('${type}')">重置</button>
+                            </div>
+                        </div>
+                    `;
+                    break;
+                case 'hire':
+                    searchFormHtml = `
+                        <div class="row mb-3">
+                            <div class="col-md-2">
+                                <input type="number" class="form-control" id="searchJobSeekerId" placeholder="求职者">
+                            </div>
+                            <div class="col-md-2">
+                                <input type="number" class="form-control" id="searchPositionId" placeholder="职位">
+                            </div>
+                            <div class="col-md-3">
+                                <input type="date" class="form-control" id="searchHireDate" placeholder="录用日期">
+                            </div>
+                            <div class="col-md-2">
+                                <button class="btn btn-primary" onclick="searchData('${type}')">查询</button>
+                                <button class="btn btn-secondary ms-1" onclick="resetSearch('${type}')">重置</button>
+                            </div>
+                        </div>
+                    `;
+                    break;
+                case 'bill':
+                    searchFormHtml = `
+                        <div class="row mb-3">
+                            <div class="col-md-2">
+                                <select class="form-control" id="searchBillType">
+                                    <option value="">账单类型</option>
+                                    <option value="求职者费用">求职者费用</option>
+                                    <option value="单位费用">单位费用</option>
+                                    <option value="服务费">服务费</option>
+                                </select>
+                            </div>
+                            <div class="col-md-2">
+                                <input type="text" class="form-control" id="searchBillObject" placeholder="账单对象">
+                            </div>
+                            <div class="col-md-2">
+                                <input type="text" class="form-control" id="searchObjectName" placeholder="对象名称">
+                            </div>
+                            <div class="col-md-2">
+                                <select class="form-control" id="searchPaymentStatus">
+                                    <option value="">支付状态</option>
+                                    <option value="未支付">未支付</option>
+                                    <option value="已支付">已支付</option>
+                                </select>
+                            </div>
+                            <div class="col-md-2">
+                                <button class="btn btn-primary" onclick="searchData('${type}')">查询</button>
+                                <button class="btn btn-secondary ms-1" onclick="resetSearch('${type}')">重置</button>
+                            </div>
+                        </div>
+                    `;
+                    break;
+                case 'publish':
+                    searchFormHtml = `
+                        <div class="row mb-3">
+                            <div class="col-md-2">
+                                <input type="number" class="form-control" id="searchUserId" placeholder="员工ID">
+                            </div>
+                            <div class="col-md-3">
+                                <input type="text" class="form-control" id="searchUserName" placeholder="员工用户名">
+                            </div>
+                            <div class="col-md-2">
+                                <input type="number" class="form-control" id="searchPositionId" placeholder="职位ID">
+                            </div>
+                            <div class="col-md-3">
+                                <input type="text" class="form-control" id="searchPositionName" placeholder="职位名称">
+                            </div>
+                            <div class="col-md-2">
+                                <button class="btn btn-primary" onclick="searchData('${type}')">查询</button>
+                                <button class="btn btn-secondary ms-1" onclick="resetSearch('${type}')">重置</button>
+                            </div>
+                        </div>
+                    `;
+                    break;
+            }
+            
+            let html = `
+                <div class="card">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <h5 class="mb-0">${title}</h5>
+                        ${type === 'publish' ? '' : `<button class="btn btn-primary btn-sm" onclick="addItem('${type}')">
+                            <i class="bi bi-plus-circle"></i> 添加
+                        </button>`}
+                    </div>
+                    <div class="card-body">
+                        ${searchFormHtml}
+                        <div class="table-responsive">
+                            <table class="table table-striped">
+                                <thead>
+                                    ${getTableHeader(type)}
+                                </thead>
+                                <tbody>
+                                    ${getTableRows(data, type)}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            `;
+            contentArea.innerHTML = html;
+        }
+
+        // 查询数据
+        async function searchData(type) {
+            let searchParams = {};
+            
+            switch(type) {
+                case 'jobseeker':
+                    searchParams = {
+                        userName: document.getElementById('searchUserName').value,
+                        gender: document.getElementById('searchGender').value,
+                        age: document.getElementById('searchAge').value,
+                        jobStatus: document.getElementById('searchJobStatus').value
+                    };
+                    break;
+                case 'unit':
+                    searchParams = {
+                        unitName: document.getElementById('searchUnitName').value,
+                        unitAddress: document.getElementById('searchUnitAddress').value
+                    };
+                    break;
+                case 'position':
+                    searchParams = {
+                        positionName: document.getElementById('searchPositionName').value,
+                        positionType: document.getElementById('searchPositionType').value,
+                        status: document.getElementById('searchStatus').value
+                    };
+                    break;
+                case 'resume':
+                    searchParams = {
+                        jobSeekerName: document.getElementById('searchJobSeekerName').value,
+                        realName: document.getElementById('searchRealName').value,
+                        phoneNumber: document.getElementById('searchPhoneNumber').value,
+                        educationLevel: document.getElementById('searchEducationLevel').value,
+                        schoolName: document.getElementById('searchSchoolName').value
+                    };
+                    break;
+                case 'hire':
+                    searchParams = {
+                        jobSeekerId: document.getElementById('searchJobSeekerId').value,
+                        positionId: document.getElementById('searchPositionId').value,
+                        hireDate: document.getElementById('searchHireDate').value
+                    };
+                    break;
+                case 'bill':
+                    searchParams = {
+                        billType: document.getElementById('searchBillType').value,
+                        billObject: document.getElementById('searchBillObject').value,
+                        objectName: document.getElementById('searchObjectName').value,
+                        paymentStatus: document.getElementById('searchPaymentStatus').value
+                    };
+                    break;
+                case 'publish':
+                    searchParams = {
+                        userId: document.getElementById('searchUserId').value,
+                        positionId: document.getElementById('searchPositionId').value
+                    };
+                    break;
+            }
+            
+            // 清理空值参数
+            Object.keys(searchParams).forEach(key => {
+                if (!searchParams[key]) {
+                    delete searchParams[key];
+                }
+            });
+            
+            await loadPage(type, searchParams);
+        }
+        
+        // 重置查询
+        function resetSearch(type) {
+            switch(type) {
+                case 'jobseeker':
+                    document.getElementById('searchUserName').value = '';
+                    document.getElementById('searchGender').value = '';
+                    document.getElementById('searchAge').value = '';
+                    document.getElementById('searchJobStatus').value = '';
+                    break;
+                case 'unit':
+                    document.getElementById('searchUnitName').value = '';
+                    document.getElementById('searchUnitAddress').value = '';
+                    break;
+                case 'position':
+                    document.getElementById('searchPositionName').value = '';
+                    document.getElementById('searchPositionType').value = '';
+                    document.getElementById('searchStatus').value = '';
+                    break;
+                case 'resume':
+                    document.getElementById('searchJobSeekerName').value = '';
+                    document.getElementById('searchRealName').value = '';
+                    document.getElementById('searchPhoneNumber').value = '';
+                    document.getElementById('searchEducationLevel').value = '';
+                    document.getElementById('searchSchoolName').value = '';
+                    break;
+                case 'hire':
+                    document.getElementById('searchJobSeekerId').value = '';
+                    document.getElementById('searchPositionId').value = '';
+                    document.getElementById('searchHireDate').value = '';
+                    break;
+                case 'bill':
+                    document.getElementById('searchBillType').value = '';
+                    document.getElementById('searchBillObject').value = '';
+                    document.getElementById('searchObjectName').value = '';
+                    document.getElementById('searchPaymentStatus').value = '';
+                    break;
+                case 'publish':
+                    document.getElementById('searchUserId').value = '';
+                    document.getElementById('searchUserName').value = '';
+                    document.getElementById('searchPositionId').value = '';
+                    document.getElementById('searchPositionName').value = '';
+                    break;
+            }
+            
+            loadPage(type);
+        }
+
+        function getTableHeader(type) {
+            const headers = {
+                jobseeker: '<tr><th>ID</th><th>姓名</th><th>性别</th><th>年龄</th><th>地址</th><th>就业状态</th><th>操作</th></tr>',
+                unit: '<tr><th>ID</th><th>单位名称</th><th>单位地址</th><th>操作</th></tr>',
+                position: '<tr><th>ID</th><th>职位名称</th><th>职位类型</th><th>需求人数</th><th>已录用</th><th>状态</th><th>操作</th></tr>',
+                resume: '<tr><th>ID</th><th>求职者昵称</th><th>求职者真实姓名</th><th>求职者号码</th><th>学历</th><th>学校</th><th>专业</th><th>毕业年份</th><th>操作</th></tr>',
+                hire: '<tr><th>ID</th><th>求职者昵称</th><th>职位</th><th>录用日期</th><th>操作</th></tr>',
+                bill: '<tr><th>ID</th><th>账单类型</th><th>账单对象</th><th>对象名称</th><th>金额</th><th>支付状态</th><th>生成日期</th><th>操作</th></tr>',
+                publish: '<tr><th>员工ID</th><th>员工用户名</th><th>职位ID</th><th>职位名称</th><th>发布时间</th></tr>'
+            };
+            return headers[type] || '';
+        }
+
+        function getTableRows(data, type) {
+            if (!data || data.length === 0) return '<tr><td colspan="10" class="text-center">暂无数据</td></tr>';
+            
+            return data.map(item => {
+                switch(type) {
+                    case 'jobseeker':
+                        return `<tr><td>${item.userId}</td><td>${item.userName}</td><td>${item.gender||''}</td><td>${item.age||''}</td><td>${item.address||''}</td><td>${item.jobStatus}</td><td><button class="btn btn-sm btn-warning me-1" onclick="editItem('jobseeker', ${item.userId})">编辑</button><button class="btn btn-sm btn-danger" onclick="deleteItem('jobseeker', ${item.userId})">删除</button></td></tr>`;
+                    case 'unit':
+                        return `<tr><td>${item.unitId}</td><td>${item.unitName}</td><td>${item.unitAddress||''}</td><td><button class="btn btn-sm btn-warning me-1" onclick="editItem('unit', ${item.unitId})">编辑</button><button class="btn btn-sm btn-danger" onclick="deleteItem('unit', ${item.unitId})">删除</button></td></tr>`;
+                    case 'position':
+                        return `<tr><td>${item.positionId}</td><td>${item.positionName}</td><td>${item.positionType||''}</td><td>${item.requiredNum}</td><td>${item.hiredNum}</td><td>${item.status}</td><td><button class="btn btn-sm btn-warning me-1" onclick="editItem('position', ${item.positionId})">编辑</button><button class="btn btn-sm btn-danger" onclick="deleteItem('position', ${item.positionId})">删除</button></td></tr>`;
+                    case 'resume':
+                        return `<tr><td>${item.resumeId}</td><td>${item.jobSeekerName}</td><td>${item.realName||''}</td><td>${item.phoneNumber||''}</td><td>${item.educationLevel||''}</td><td>${item.schoolName||''}</td><td>${item.major||''}</td><td>${item.graduationYear||''}</td><td><button class="btn btn-sm btn-warning me-1" onclick="editItem('resume', ${item.resumeId})">编辑</button><button class="btn btn-sm btn-danger" onclick="deleteItem('resume', ${item.resumeId})">删除</button></td></tr>`;
+                    case 'hire':
+                        return `<tr><td>${item.hireId}</td><td>${item.jobSeekerName||item.jobSeekerId}</td><td>${item.positionName||item.positionId}</td><td>${item.hireDate||''}</td><td><button class="btn btn-sm btn-warning me-1" onclick="editItem('hire', ${item.hireId})">编辑</button><button class="btn btn-sm btn-danger" onclick="deleteItem('hire', ${item.hireId})">删除</button></td></tr>`;
+                    case 'bill':
+                        return `<tr><td>${item.billId}</td><td>${item.billType}</td><td>${item.billObject}</td><td>${item.objectName||'-'}</td><td>¥${item.amount}</td><td>${item.paymentStatus}</td><td>${item.generateDate||''}</td><td><button class="btn btn-sm btn-warning me-1" onclick="editItem('bill', ${item.billId})">编辑</button><button class="btn btn-sm btn-danger" onclick="deleteItem('bill', ${item.billId})">删除</button></td></tr>`;
+                    case 'publish':
+                        return `<tr><td>${item.userId}</td><td>${item.userName||'-'}</td><td>${item.positionId}</td><td>${item.positionName||'-'}</td><td>${item.publishTime||''}</td></tr>`;
+                    default:
+                        return '';
+                }
+            }).join('');
+        }
+
+        async function addItem(type) {
+            const modalTitle = document.getElementById('modalTitle');
+            const formFields = document.getElementById('formFields');
+            
+            let fieldsHtml = '';
+            let title = '';
+
+            switch(type) {
+                case 'jobseeker':
+                    title = '添加求职者';
+                    fieldsHtml = `
+                        <div class="mb-3">
+                            <label class="form-label">姓名</label>
+                            <input type="text" class="form-control" id="add_userName" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">密码</label>
+                            <input type="password" class="form-control" id="add_userPassword" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">性别</label>
+                            <select class="form-control" id="add_gender">
+                                <option value="男">男</option>
+                                <option value="女">女</option>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">年龄</label>
+                            <input type="number" class="form-control" id="add_age">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">地址</label>
+                            <input type="text" class="form-control" id="add_address">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">就业状态</label>
+                            <select class="form-control" id="add_jobStatus">
+                                <option value="求职中">求职中</option>
+                                <option value="待业">待业</option>
+                                <option value="在职">在职</option>
+                            </select>
+                        </div>
+                    `;
+                    break;
+                case 'unit':
+                    title = '添加用人单位';
+                    fieldsHtml = `
+                        <div class="mb-3">
+                            <label class="form-label">单位名称</label>
+                            <input type="text" class="form-control" id="add_unitName" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">单位地址</label>
+                            <input type="text" class="form-control" id="add_unitAddress">
+                        </div>
+                    `;
+                    break;
+                case 'position':
+                    title = '添加职位';
+                    fieldsHtml = `
+                        <div class="mb-3">
+                            <label class="form-label">单位ID</label>
+                            <input type="number" class="form-control" id="add_unitId" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">职位名称</label>
+                            <input type="text" class="form-control" id="add_positionName" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">职位类型</label>
+                            <select class="form-control" id="add_positionType">
+                                <option value="全职">全职</option>
+                                <option value="兼职">兼职</option>
+                                <option value="实习">实习</option>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">需求人数</label>
+                            <input type="number" class="form-control" id="add_requiredNum" value="1" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">状态</label>
+                            <select class="form-control" id="add_status">
+                                <option value="招聘中">招聘中</option>
+                                <option value="已关闭">已关闭</option>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">职位要求</label>
+                            <textarea class="form-control" id="add_positionRequirement" rows="3"></textarea>
+                        </div>
+                    `;
+                    break;
+                case 'resume':
+                    title = '添加简历';
+                    fieldsHtml = `
+                        <div class="mb-3">
+                            <label class="form-label">求职者ID</label>
+                            <input type="number" class="form-control" id="add_jobSeekerId" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">求职者姓名</label>
+                            <input type="text" class="form-control" id="add_jobSeekerName" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">真实姓名</label>
+                            <input type="text" class="form-control" id="add_RealName" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">电话号码</label>
+                            <input type="text" class="form-control" id="add_PhoneNumber" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">学历</label>
+                            <input type="text" class="form-control" id="add_educationLevel">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">学校</label>
+                            <input type="text" class="form-control" id="add_schoolName">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">专业</label>
+                            <input type="text" class="form-control" id="add_major">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">毕业年份</label>
+                            <input type="number" class="form-control" id="add_graduationYear">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">工作经历</label>
+                            <textarea class="form-control" id="add_workExperience" rows="3"></textarea>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">技能特长</label>
+                            <textarea class="form-control" id="add_skills" rows="3"></textarea>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">自我评价</label>
+                            <textarea class="form-control" id="add_selfEvaluation" rows="3"></textarea>
+                        </div>
+                    `;
+                    break;
+                case 'hire':
+                    title = '添加录用记录';
+                    fieldsHtml = `
+                        <div class="mb-3">
+                            <label class="form-label">求职者ID</label>
+                            <input type="number" class="form-control" id="add_jobSeekerId" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">职位ID</label>
+                            <input type="number" class="form-control" id="add_positionId" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">录用日期</label>
+                            <input type="date" class="form-control" id="add_hireDate">
+                        </div>
+                    `;
+                    break;
+                case 'bill':
+                    title = '添加账单';
+                    fieldsHtml = `
+                        <div class="mb-3">
+                            <label class="form-label">账单类型</label>
+                            <select class="form-control" id="add_billType">
+                                <option value="求职者费用">求职者费用</option>
+                                <option value="单位费用">单位费用</option>
+                                <option value="服务费">服务费</option>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">账单对象类型</label>
+                            <select class="form-control" id="add_billObjectType">
+                                <option value="求职者">求职者</option>
+                                <option value="用人单位">用人单位</option>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">对象ID</label>
+                            <input type="number" class="form-control" id="add_objectId" required placeholder="请输入对象ID">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">金额</label>
+                            <input type="number" step="0.01" class="form-control" id="add_amount" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">支付状态</label>
+                            <select class="form-control" id="add_paymentStatus">
+                                <option value="未支付">未支付</option>
+                                <option value="已支付">已支付</option>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">生成日期</label>
+                            <input type="date" class="form-control" id="add_generateDate">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">支付日期</label>
+                            <input type="date" class="form-control" id="add_paymentDate">
+                        </div>
+                    `;
+                    break;
+                case 'publish':
+                    alert('发布记录只用于查看，不能添加');
+                    return;
+                    break;
+            }
+
+            modalTitle.textContent = title;
+            formFields.innerHTML = fieldsHtml;
+            editModal.show();
+        }
+
+        async function editItem(type, id) {
+            const item = currentData.find(d => {
+                switch(type) {
+                    case 'jobseeker': return d.userId === id;
+                    case 'unit': return d.unitId === id;
+                    case 'position': return d.positionId === id;
+                    case 'resume': return d.resumeId === id;
+                    case 'hire': return d.hireId === id;
+                    case 'bill': return d.billId === id;
+                }
+            });
+
+            if (!item) return;
+
+            const modalTitle = document.getElementById('modalTitle');
+            const formFields = document.getElementById('formFields');
+            
+            let fieldsHtml = '';
+            let title = '';
+
+            switch(type) {
+                case 'jobseeker':
+                    title = '编辑求职者信息';
+                    fieldsHtml = `
+                        <input type="hidden" id="edit_userId" value="${item.userId}">
+                        <div class="mb-3">
+                            <label class="form-label">姓名</label>
+                            <input type="text" class="form-control" id="edit_userName" value="${item.userName}" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">性别</label>
+                            <select class="form-control" id="edit_gender">
+                                <option value="男" ${item.gender==='男'?'selected':''}>男</option>
+                                <option value="女" ${item.gender==='女'?'selected':''}>女</option>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">年龄</label>
+                            <input type="number" class="form-control" id="edit_age" value="${item.age||''}">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">地址</label>
+                            <input type="text" class="form-control" id="edit_address" value="${item.address||''}">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">就业状态</label>
+                            <select class="form-control" id="edit_jobStatus">
+                                <option value="求职中" ${item.jobStatus==='求职中'?'selected':''}>求职中</option>
+                                <option value="待业" ${item.jobStatus==='待业'?'selected':''}>待业</option>
+                                <option value="在职" ${item.jobStatus==='在职'?'selected':''}>在职</option>
+                            </select>
+                        </div>
+                    `;
+                    break;
+                case 'unit':
+                    title = '编辑用人单位信息';
+                    fieldsHtml = `
+                        <input type="hidden" id="edit_unitId" value="${item.unitId}">
+                        <div class="mb-3">
+                            <label class="form-label">单位名称</label>
+                            <input type="text" class="form-control" id="edit_unitName" value="${item.unitName}" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">单位地址</label>
+                            <input type="text" class="form-control" id="edit_unitAddress" value="${item.unitAddress||''}">
+                        </div>
+                    `;
+                    break;
+                case 'position':
+                    title = '编辑职位信息';
+                    fieldsHtml = `
+                        <input type="hidden" id="edit_positionId" value="${item.positionId}">
+                        <div class="mb-3">
+                            <label class="form-label">职位名称</label>
+                            <input type="text" class="form-control" id="edit_positionName" value="${item.positionName}" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">职位类型</label>
+                            <select class="form-control" id="edit_positionType">
+                                <option value="全职" ${item.positionType==='全职'?'selected':''}>全职</option>
+                                <option value="兼职" ${item.positionType==='兼职'?'selected':''}>兼职</option>
+                                <option value="实习" ${item.positionType==='实习'?'selected':''}>实习</option>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">需求人数</label>
+                            <input type="number" class="form-control" id="edit_requiredNum" value="${item.requiredNum}" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">已录用人数</label>
+                            <input type="number" class="form-control" id="edit_hiredNum" value="${item.hiredNum}" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">状态</label>
+                            <select class="form-control" id="edit_status">
+                                <option value="招聘中" ${item.status==='招聘中'?'selected':''}>招聘中</option>
+                                <option value="已关闭" ${item.status==='已关闭'?'selected':''}>已关闭</option>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">职位要求</label>
+                            <textarea class="form-control" id="edit_positionRequirement" rows="3">${item.positionRequirement||''}</textarea>
+                        </div>
+                    `;
+                    break;
+                case 'resume':
+                    title = '编辑简历信息';
+                    fieldsHtml = `
+                        <input type="hidden" id="edit_resumeId" value="${item.resumeId}">
+                        <div class="mb-3">
+                            <label class="form-label">求职者姓名</label>
+                            <input type="text" class="form-control" id="edit_jobSeekerName" value="${item.jobSeekerName}" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">真实姓名</label>
+                            <input type="text" class="form-control" id="edit_RealName" value="${item.realName||''}" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">电话号码</label>
+                            <input type="text" class="form-control" id="edit_PhoneNumber" value="${item.phoneNumber||''}" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">学历</label>
+                            <input type="text" class="form-control" id="edit_educationLevel" value="${item.educationLevel||''}">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">学校</label>
+                            <input type="text" class="form-control" id="edit_schoolName" value="${item.schoolName||''}">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">专业</label>
+                            <input type="text" class="form-control" id="edit_major" value="${item.major||''}">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">毕业年份</label>
+                            <input type="number" class="form-control" id="edit_graduationYear" value="${item.graduationYear||''}">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">工作经历</label>
+                            <textarea class="form-control" id="edit_workExperience" rows="3">${item.workExperience||''}</textarea>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">技能特长</label>
+                            <textarea class="form-control" id="edit_skills" rows="3">${item.skills||''}</textarea>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">自我评价</label>
+                            <textarea class="form-control" id="edit_selfEvaluation" rows="3">${item.selfEvaluation||''}</textarea>
+                        </div>
+                    `;
+                    break;
+                case 'hire':
+                    title = '编辑录用记录';
+                    fieldsHtml = `
+                        <input type="hidden" id="edit_hireId" value="${item.hireId}">
+                        <div class="mb-3">
+                            <label class="form-label">求职者ID</label>
+                            <input type="number" class="form-control" id="edit_jobSeekerId" value="${item.jobSeekerId}" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">职位ID</label>
+                            <input type="number" class="form-control" id="edit_positionId" value="${item.positionId}" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">录用日期</label>
+                            <input type="date" class="form-control" id="edit_hireDate" value="${item.hireDate||''}">
+                        </div>
+                    `;
+                    break;
+                case 'bill':
+                    title = '编辑账单信息';
+                    fieldsHtml = `
+                        <input type="hidden" id="edit_billId" value="${item.billId}">
+                        <div class="mb-3">
+                            <label class="form-label">账单类型</label>
+                            <select class="form-control" id="edit_billType">
+                                <option value="求职者费用" ${item.billType==='求职者费用'?'selected':''}>求职者费用</option>
+                                <option value="单位费用" ${item.billType==='单位费用'?'selected':''}>单位费用</option>
+                                <option value="服务费" ${item.billType==='服务费'?'selected':''}>服务费</option>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">账单对象类型</label>
+                            <select class="form-control" id="edit_billObjectType">
+                                <option value="求职者" ${item.billObject==='求职者'?'selected':''}>求职者</option>
+                                <option value="用人单位" ${item.billObject==='用人单位'?'selected':''}>用人单位</option>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">对象ID</label>
+                            <input type="number" class="form-control" id="edit_objectId" value="${item.objectId||item.object_id||''}" required placeholder="请输入对象ID">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">金额</label>
+                            <input type="number" step="0.01" class="form-control" id="edit_amount" value="${item.amount}" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">支付状态</label>
+                            <select class="form-control" id="edit_paymentStatus">
+                                <option value="未支付" ${item.paymentStatus==='未支付'?'selected':''}>未支付</option>
+                                <option value="已支付" ${item.paymentStatus==='已支付'?'selected':''}>已支付</option>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">生成日期</label>
+                            <input type="date" class="form-control" id="edit_generateDate" value="${item.generateDate||''}">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">支付日期</label>
+                            <input type="date" class="form-control" id="edit_paymentDate" value="${item.paymentDate||''}">
+                        </div>
+                    `;
+                    break;
+                case 'publish':
+                    alert('发布记录只用于查看，不能编辑');
+                    return;
+                    break;
+            }
+
+            modalTitle.textContent = title;
+            formFields.innerHTML = fieldsHtml;
+            editModal.show();
+        }
+
+        async function saveEditData() {
+            let url = '';
+            let data = {};
+            
+            // 判断是添加还是编辑
+            const isAdd = !document.getElementById('edit_userId') && 
+                          !document.getElementById('edit_unitId') && 
+                          !document.getElementById('edit_positionId') && 
+                          !document.getElementById('edit_resumeId') && 
+                          !document.getElementById('edit_hireId') && 
+                          !document.getElementById('edit_billId');
+
+            switch(currentType) {
+                case 'jobseeker':
+                    url = '/api/jobseeker/save';
+                    if (isAdd) {
+                        data = {
+                            userName: document.getElementById('add_userName').value,
+                            userPassword: document.getElementById('add_userPassword').value,
+                            gender: document.getElementById('add_gender').value,
+                            age: document.getElementById('add_age').value,
+                            address: document.getElementById('add_address').value,
+                            jobStatus: document.getElementById('add_jobStatus').value
+                        };
+                    } else {
+                        data = {
+                            userId: document.getElementById('edit_userId').value,
+                            userName: document.getElementById('edit_userName').value,
+                            userPassword: currentData.find(d => d.userId == document.getElementById('edit_userId').value).userPassword,
+                            gender: document.getElementById('edit_gender').value,
+                            age: document.getElementById('edit_age').value,
+                            address: document.getElementById('edit_address').value,
+                            jobStatus: document.getElementById('edit_jobStatus').value
+                        };
+                    }
+                    break;
+                case 'unit':
+                    url = '/api/unit/save';
+                    if (isAdd) {
+                        data = {
+                            unitName: document.getElementById('add_unitName').value,
+                            unitAddress: document.getElementById('add_unitAddress').value
+                        };
+                    } else {
+                        data = {
+                            unitId: document.getElementById('edit_unitId').value,
+                            unitName: document.getElementById('edit_unitName').value,
+                            unitAddress: document.getElementById('edit_unitAddress').value
+                        };
+                    }
+                    break;
+                case 'position':
+                    url = '/api/position/save';
+                    if (isAdd) {
+                        data = {
+                            unitId: document.getElementById('add_unitId').value,
+                            positionName: document.getElementById('add_positionName').value,
+                            positionType: document.getElementById('add_positionType').value,
+                            requiredNum: document.getElementById('add_requiredNum').value,
+                            hiredNum: 0,
+                            status: document.getElementById('add_status').value,
+                            positionRequirement: document.getElementById('add_positionRequirement').value
+                        };
+                    } else {
+                        const posItem = currentData.find(d => d.positionId == document.getElementById('edit_positionId').value);
+                        data = {
+                            positionId: document.getElementById('edit_positionId').value,
+                            positionName: document.getElementById('edit_positionName').value,
+                            positionType: document.getElementById('edit_positionType').value,
+                            requiredNum: document.getElementById('edit_requiredNum').value,
+                            hiredNum: document.getElementById('edit_hiredNum').value,
+                            status: document.getElementById('edit_status').value,
+                            positionRequirement: document.getElementById('edit_positionRequirement').value,
+                            unitId: posItem.unitId
+                        };
+                    }
+                    break;
+                case 'resume':
+                    url = '/api/resume/save';
+                    if (isAdd) {
+                        data = {
+                            jobSeekerId: document.getElementById('add_jobSeekerId').value,
+                            jobSeekerName: document.getElementById('add_jobSeekerName').value,
+                            RealName: document.getElementById('add_RealName').value,
+                            PhoneNumber: document.getElementById('add_PhoneNumber').value,
+                            educationLevel: document.getElementById('add_educationLevel').value,
+                            schoolName: document.getElementById('add_schoolName').value,
+                            major: document.getElementById('add_major').value,
+                            graduationYear: document.getElementById('add_graduationYear').value,
+                            workExperience: document.getElementById('add_workExperience').value,
+                            skills: document.getElementById('add_skills').value,
+                            selfEvaluation: document.getElementById('add_selfEvaluation').value
+                        };
+                    } else {
+                        const resumeItem = currentData.find(d => d.resumeId == document.getElementById('edit_resumeId').value);
+                        data = {
+                            resumeId: document.getElementById('edit_resumeId').value,
+                            jobSeekerId: resumeItem.jobSeekerId,
+                            jobSeekerName: document.getElementById('edit_jobSeekerName').value,
+                            RealName: document.getElementById('edit_RealName').value,
+                            PhoneNumber: document.getElementById('edit_PhoneNumber').value,
+                            educationLevel: document.getElementById('edit_educationLevel').value,
+                            schoolName: document.getElementById('edit_schoolName').value,
+                            major: document.getElementById('edit_major').value,
+                            graduationYear: document.getElementById('edit_graduationYear').value,
+                            workExperience: document.getElementById('edit_workExperience').value,
+                            skills: document.getElementById('edit_skills').value,
+                            selfEvaluation: document.getElementById('edit_selfEvaluation').value
+                        };
+                    }
+                    break;
+                case 'hire':
+                    url = '/api/hire/save';
+                    if (isAdd) {
+                        data = {
+                            jobSeekerId: document.getElementById('add_jobSeekerId').value,
+                            positionId: document.getElementById('add_positionId').value,
+                            hireDate: document.getElementById('add_hireDate').value
+                        };
+                    } else {
+                        data = {
+                            hireId: document.getElementById('edit_hireId').value,
+                            jobSeekerId: document.getElementById('edit_jobSeekerId').value,
+                            positionId: document.getElementById('edit_positionId').value,
+                            hireDate: document.getElementById('edit_hireDate').value
+                        };
+                    }
+                    break;
+                case 'bill':
+                    url = '/api/bill/save';
+                    if (isAdd) {
+                        data = {
+                            billType: document.getElementById('add_billType').value,
+                            billObject: document.getElementById('add_billObjectType').value,
+                            objectId: document.getElementById('add_objectId').value,
+                            amount: document.getElementById('add_amount').value,
+                            paymentStatus: document.getElementById('add_paymentStatus').value,
+                            generateDate: document.getElementById('add_generateDate').value,
+                            paymentDate: document.getElementById('add_paymentDate').value
+                        };
+                    } else {
+                        data = {
+                            billId: document.getElementById('edit_billId').value,
+                            billType: document.getElementById('edit_billType').value,
+                            billObject: document.getElementById('edit_billObjectType').value,
+                            objectId: document.getElementById('edit_objectId').value,
+                            amount: document.getElementById('edit_amount').value,
+                            paymentStatus: document.getElementById('edit_paymentStatus').value,
+                            generateDate: document.getElementById('edit_generateDate').value,
+                            paymentDate: document.getElementById('edit_paymentDate').value
+                        };
+                    }
+                    break;
+            }
+
+            try {
+                const response = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data)
+                });
+                const result = await response.json();
+                
+                if (result.code === 200) {
+                    alert('保存成功');
+                    editModal.hide();
+                    loadPage(currentType);
+                } else {
+                    alert(result.message || '保存失败');
+                }
+            } catch (error) {
+                console.error('保存失败:', error);
+                alert('保存失败');
+            }
+        }
+
+        async function deleteItem(type, id) {
+            if (!confirm('确认删除该记录吗？删除后无法恢复！')) {
+                return;
+            }
+
+            let url = '';
+            switch(type) {
+                case 'jobseeker':
+                    url = `/api/jobseeker/${id}`;
+                    break;
+                case 'unit':
+                    url = `/api/unit/${id}`;
+                    break;
+                case 'position':
+                    url = `/api/position/${id}`;
+                    break;
+                case 'resume':
+                    url = `/api/resume/${id}`;
+                    break;
+                case 'hire':
+                    url = `/api/hire/${id}`;
+                    break;
+                case 'bill':
+                    url = `/api/bill/${id}`;
+                    break;
+            }
+
+            try {
+                const response = await fetch(url, {
+                    method: 'DELETE'
+                });
+                const result = await response.json();
+                
+                if (result.code === 200) {
+                    alert('删除成功');
+                    loadPage(currentType);
+                } else {
+                    alert(result.message || '删除失败');
+                }
+            } catch (error) {
+                console.error('删除失败:', error);
+                alert('删除失败');
+            }
+        }
+    </script>
+</body>
+</html>

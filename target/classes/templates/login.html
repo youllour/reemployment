@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>登录 - 再就业服务中心管理系统</title>
+    <link href="https://cdn.bootcdn.net/ajax/libs/bootstrap/5.3.0/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body {
+            background: linear-gradient(135deg, #66ccff 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .login-container {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.3);
+            padding: 40px;
+            width: 100%;
+            max-width: 450px;
+        }
+        .login-header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        .login-header h2 {
+            color: #667eea;
+            font-weight: bold;
+        }
+        .btn-login {
+            background: linear-gradient(135deg, #667eea 0%, #007acc 100%);
+            border: none;
+            padding: 12px;
+            font-size: 16px;
+            font-weight: bold;
+        }
+        .btn-login:hover {
+            opacity: 0.9;
+        }
+        .user-type-tabs {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 25px;
+        }
+        .user-type-btn {
+            flex: 1;
+            padding: 10px;
+            border: 2px solid #e0e0e0;
+            background: white;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        .user-type-btn.active {
+            background: linear-gradient(135deg, #667eea 0%, #007acc 100%);
+            color: white;
+            border-color: #667eea;
+        }
+        .user-type-btn:hover {
+            border-color: #667eea;
+        }
+    </style>
+</head>
+<body>
+    <div class="login-container">
+        <div class="login-header">
+            <h2>再就业服务中心</h2>
+
+        </div>
+
+        <div class="user-type-tabs">
+            <button class="user-type-btn active" onclick="selectUserType('admin')">
+                <div></div>
+                <div>管理员</div>
+            </button>
+            <button class="user-type-btn" onclick="selectUserType('jobseeker')">
+                <div></div>
+                <div>求职者</div>
+            </button>
+            <button class="user-type-btn" onclick="selectUserType('unitstaff')">
+                <div></div>
+                <div>单位员工</div>
+            </button>
+        </div>
+
+        <form id="loginForm">
+            <input type="hidden" id="userType" value="admin">
+            
+            <div class="mb-3">
+                <label class="form-label">用户名</label>
+                <input type="text" class="form-control" id="username" placeholder="请输入用户名" required>
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label">密码</label>
+                <input type="password" class="form-control" id="password" placeholder="请输入密码" required>
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-login w-100">登录</button>
+            <div id="registerLink" class="mt-3 text-center" style="display: none;">
+                <a href="/register" style="color: #667eea; text-decoration: none;">还没有账号？立即注册</a>
+            </div>
+        </form>
+    </div>
+
+    <script src="https://cdn.bootcdn.net/ajax/libs/bootstrap/5.3.0/js/bootstrap.bundle.min.js"></script>
+    
+
+    <script>
+        let currentUserType = 'admin';
+
+        function selectUserType(type) {
+            currentUserType = type;
+            document.getElementById('userType').value = type;
+            
+            // 更新按钮样式
+            document.querySelectorAll('.user-type-btn').forEach(btn => {
+                btn.classList.remove('active');
+            });
+            
+            // 根据类型找到对应的按钮并添加 active 类
+            const buttons = document.querySelectorAll('.user-type-btn');
+            const typeMap = { 'admin': 0, 'jobseeker': 1, 'unitstaff': 2 };
+            buttons[typeMap[type]].classList.add('active');
+            
+            // 显示或隐藏注册链接
+            const registerLink = document.getElementById('registerLink');
+            if (type === 'jobseeker') {
+                registerLink.style.display = 'block';
+            } else {
+                registerLink.style.display = 'none';
+            }
+        }
+
+        document.getElementById('loginForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            const username = document.getElementById('username').value.trim();
+            const password = document.getElementById('password').value.trim();
+            const userType = document.getElementById('userType').value;
+
+            if (!username || !password) {
+                alert('请输入用户名和密码');
+                return;
+            }
+
+            console.log('提交登录:', { username, password, userType });
+
+            try {
+                const response = await fetch('/api/auth/login', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        username: username,
+                        password: password,
+                        userType: userType
+                    })
+                });
+
+                const result = await response.json();
+                console.log('登录结果:', result);
+
+                if (result.code === 200) {
+                    console.log('登录成功，准备跳转...');
+                    // 登录成功，根据用户类型跳转
+                    if (userType === 'admin') {
+                        window.location.href = '/admin/home';
+                    } else if (userType === 'jobseeker') {
+                        window.location.href = '/jobseeker/home';
+                    } else if (userType === 'unitstaff') {
+                        window.location.href = '/unitstaff/home';
+                    }
+                } else {
+                    alert(result.message || '登录失败');
+                }
+            } catch (error) {
+                console.error('登录错误:', error);
+                alert('登录失败，请稍后重试: ' + error.message);
+            }
+        });
+
+    </script>
+</body>
+</html>

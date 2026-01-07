@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.employment.mapper.HireRecordMapper">
+
+    <select id="findByConditions" resultType="com.employment.emptity.HireRecord">
+        SELECT * FROM hire_record
+        <where>
+            <if test="jobSeekerId != null">
+                AND job_seeker_id = #{jobSeekerId}
+            </if>
+            <if test="positionId != null">
+                AND position_id = #{positionId}
+            </if>
+            <if test="hireDate != null and hireDate != ''">
+                AND hire_date = #{hireDate}
+            </if>
+        </where>
+    </select>
+
+</mapper>
